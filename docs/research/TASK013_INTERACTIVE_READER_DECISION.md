@@ -1,0 +1,13 @@
+# Task 013 — interactive reader decision
+
+**Date:** 2026-12-10. **Decision for production ayah selection: NO-GO.** The owner-selected official page artwork and Tanzil Uthmani text remain validation-pending source directions, not approved assets. The pinned quran-ws map is a promising research candidate, not an approved interactive layer.
+
+## Evidence and limits
+
+The mapping source is [quran-ws/quran-svg commit `ad3dfc17a2853635e3ed566ebce9f6d3cad8d478`](https://github.com/quran-ws/quran-svg/tree/ad3dfc17a2853635e3ed566ebce9f6d3cad8d478). Its author-created ayah polygons and metadata are [CC BY 4.0 with an in-product attribution waiver](https://github.com/quran-ws/quran-svg/blob/ad3dfc17a2853635e3ed566ebce9f6d3cad8d478/LICENSE); underlying artwork remains subject to the [King Fahd Complex terms](https://qurancomplex.gov.sa/mushaf-printing). The source claims derivation from a historical 1441H Hafs archive with a different size and hash from the current official archive. Eight page pairs and 81 end-marker centers aligned closely after page-specific transforms, but the SVG itself drops printed elements and cannot replace the official page. The page 2 polygons for candidate ayahs `(2,4)` and `(2,5)` have overlapping interiors, making tap identity ambiguous. All 604 JSON files passed a structural inventory, but their identities and boundaries were not religiously reviewed. See [audit](TASK013_AYAH_MAPPING_AUDIT.md) and [geometry report](TASK013_GEOMETRY_VALIDATION.md).
+
+## Product decision for this task
+
+Keep displaying **only the untouched official full-page composition** in research renders. The quran-ws polygons may be projected as a temporary diagnostic layer, with visible outlines and no ayah action or asserted hit result. Do not add the mapping to app assets, enable ayah taps, or use the derivative SVG as the primary reader. No Flutter tap prototype was built because ambiguous geometry remains. The existing isolated Task 012 Flutter probe already demonstrated full-page display, zoom/pan, and RTL navigation without selection.
+
+**CONDITIONAL GO for further private validation.** The next safe implementation task is an offline research validator, separate from the app, that pins both source versions, obtains or establishes a defensible source-to-current-page relationship, audits all 604 page transforms and regions, and produces exception reports for qualified review. First investigate and resolve the page 2 overlap and cross-page continuity question with the mapping maintainer and the official 1441H reference. Do not silently patch source polygons. Only after zero unresolved wrong-ayah cases, rights review, qualified religious review, and owner approval should a new production reader implementation task be proposed.
