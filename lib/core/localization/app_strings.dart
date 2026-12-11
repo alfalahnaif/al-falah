@@ -21,6 +21,7 @@ abstract final class AppStrings {
   static const nextPage = 'الصفحة التالية';
   static const pageUnavailable = 'الصفحة غير متاحة';
   static const pageLoadError = 'تعذّر تحميل الصفحة';
+  static const readingProgressUnavailable = 'تعذّر الوصول إلى تقدّم القراءة';
   static const bookmarksUnavailable = 'المحفوظات غير متاحة حالياً.';
   static const adhkarUnavailable = 'الأذكار غير متاحة حتى اكتمال اعتمادها.';
   static const settingsUnavailable = 'لا توجد إعدادات متاحة حالياً.';

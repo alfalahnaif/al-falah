@@ -32,6 +32,7 @@ class _MushafReaderState extends State<MushafReader> {
   MushafPageData? _image;
   _PageState _state = _PageState.loading;
   bool _zoomed = false;
+  bool _progressUnavailable = false;
   int _request = 0;
   Future<void> _lastProgressWrite = Future.value();
 
@@ -46,21 +47,22 @@ class _MushafReaderState extends State<MushafReader> {
   }
 
   Future<void> _restore() async {
+    var page = _current;
     try {
-      final page = await _progress.restore(_current);
-      if (!mounted) return;
-      _current = page;
-      _pages = PageController(initialPage: page.value - 1);
-      setState(() {});
-      await _load(page);
+      page = await _progress.restore(page);
     } catch (_) {
-      if (!mounted) return;
-      setState(() => _state = _PageState.error);
+      if (mounted) setState(() => _progressUnavailable = true);
     }
+    if (!mounted) return;
+    _current = page;
+    _pages = PageController(initialPage: page.value - 1);
+    setState(() {});
+    await _load(page);
   }
 
   Future<void> _load(MushafPageNumber page) async {
     final request = ++_request;
+    _cache.focus(page);
     setState(() {
       _image = null;
       _state = _PageState.loading;
@@ -72,12 +74,11 @@ class _MushafReaderState extends State<MushafReader> {
         setState(() => _state = _PageState.unavailable);
         return;
       }
-      await _recordProgress(page, request);
-      if (!mounted || request != _request) return;
       setState(() {
         _image = image;
         _state = _PageState.ready;
       });
+      _queueProgress(page, request);
       unawaited(_preload(page.previous));
       unawaited(_preload(page.next));
     } catch (_) {
@@ -86,14 +87,20 @@ class _MushafReaderState extends State<MushafReader> {
     }
   }
 
-  Future<void> _recordProgress(MushafPageNumber page, int request) {
-    final previous = _lastProgressWrite.catchError((Object _) {});
-    final write = previous.then((_) async {
+  void _queueProgress(MushafPageNumber page, int request) {
+    _lastProgressWrite = _lastProgressWrite.then((_) async {
       if (!mounted || request != _request) return;
-      await _progress.recordSuccessfulVisit(page);
+      try {
+        await _progress.recordSuccessfulVisit(page);
+        if (mounted && _progressUnavailable) {
+          setState(() => _progressUnavailable = false);
+        }
+      } catch (_) {
+        if (mounted && !_progressUnavailable) {
+          setState(() => _progressUnavailable = true);
+        }
+      }
     });
-    _lastProgressWrite = write;
-    return write;
   }
 
   Future<void> _preload(MushafPageNumber? page) async {
@@ -177,6 +184,8 @@ class _MushafReaderState extends State<MushafReader> {
               ),
             ],
           ),
+          if (_progressUnavailable)
+            const Text(AppStrings.readingProgressUnavailable),
           Expanded(
             child: _pages == null
                 ? Center(
@@ -204,26 +213,23 @@ class _MushafReaderState extends State<MushafReader> {
 
   Widget _pageAt(int index) {
     final page = MushafPageNumber(index + 1);
-    final current = page == _current;
-    final image = current ? _image : _cache.peek(page);
-    if (current && _state == _PageState.error) {
+    if (page != _current) return const SizedBox.shrink();
+    final image = _image;
+    if (_state == _PageState.error) {
       return const Center(child: Text(AppStrings.pageLoadError));
     }
-    if (current && _state == _PageState.unavailable) {
+    if (_state == _PageState.unavailable) {
       return const Center(child: Text(AppStrings.pageUnavailable));
     }
     if (image == null) {
-      return current
-          ? const Center(child: CircularProgressIndicator())
-          : const SizedBox.shrink();
+      return const Center(child: CircularProgressIndicator());
     }
-    final pageImage = Center(
-      child: AspectRatio(
-        aspectRatio: image.aspectRatio,
-        child: Image.memory(image.bytes, fit: BoxFit.contain),
-      ),
+    final pageImage = _OwnedPageImage(
+      key: ValueKey(page.value),
+      cache: _cache,
+      page: page,
+      image: image,
     );
-    if (!current) return pageImage;
     return InteractiveViewer(
       transformationController: _transform,
       minScale: 1,
@@ -232,4 +238,51 @@ class _MushafReaderState extends State<MushafReader> {
       child: pageImage,
     );
   }
+}
+
+/// Keeps the page resource alive for as long as its image is mounted.
+class _OwnedPageImage extends StatefulWidget {
+  const _OwnedPageImage({
+    required this.cache,
+    required this.page,
+    required this.image,
+    super.key,
+  });
+
+  final MushafPageCache cache;
+  final MushafPageNumber page;
+  final MushafPageData image;
+
+  @override
+  State<_OwnedPageImage> createState() => _OwnedPageImageState();
+}
+
+class _OwnedPageImageState extends State<_OwnedPageImage> {
+  @override
+  void initState() {
+    super.initState();
+    widget.cache.retain(widget.page, widget.image);
+  }
+
+  @override
+  void didUpdateWidget(_OwnedPageImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.image, oldWidget.image)) return;
+    oldWidget.cache.release(oldWidget.image);
+    widget.cache.retain(widget.page, widget.image);
+  }
+
+  @override
+  void dispose() {
+    widget.cache.release(widget.image);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: AspectRatio(
+      aspectRatio: widget.image.aspectRatio,
+      child: Image.memory(widget.image.bytes, fit: BoxFit.contain),
+    ),
+  );
 }

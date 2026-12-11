@@ -169,6 +169,118 @@ void main() {
     expect(store.value, 2);
   });
 
+  testWidgets('a delayed progress write does not delay the page image', (
+    tester,
+  ) async {
+    final store = _ProgressGateStore();
+    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(store.started, [1]);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    store.releaseFirst();
+    await tester.pump();
+    expect(store.value, 1);
+  });
+
+  testWidgets('progress failure warns without replacing a loaded page', (
+    tester,
+  ) async {
+    final store = _ProgressGateStore();
+    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    store.failFirst();
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text(AppStrings.pageLoadError), findsNothing);
+    expect(find.text(AppStrings.readingProgressUnavailable), findsOneWidget);
+    expect(store.value, isNull);
+
+    await tester.tap(find.byTooltip(AppStrings.nextPage));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('صفحة 2 من 604'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text(AppStrings.readingProgressUnavailable), findsNothing);
+    expect(store.value, 2);
+  });
+
+  testWidgets('rapid navigation skips queued stale progress writes', (
+    tester,
+  ) async {
+    final store = _ProgressGateStore();
+    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip(AppStrings.nextPage));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip(AppStrings.nextPage));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('صفحة 3 من 604'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(store.started, [1]);
+
+    store.releaseFirst();
+    await tester.pump();
+    expect(store.started, [1, 3]);
+    expect(store.value, 3);
+  });
+
+  testWidgets('disposing skips queued writes after an in-flight write', (
+    tester,
+  ) async {
+    final store = _ProgressGateStore();
+    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.byTooltip(AppStrings.nextPage));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('صفحة 2 من 604'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    store.releaseFirst();
+    await tester.pump();
+    expect(store.started, [1]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reader teardown releases its mounted image exactly once', (
+    tester,
+  ) async {
+    final source = _TrackedSource(await _paintedFixture());
+    await tester.pumpWidget(_app(source, _Store(null)));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(Image), findsOneWidget);
+    expect(source.disposed, isNot(contains(1)));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(source.disposed, contains(1));
+    expect(source.disposed.toSet(), source.loaded.toSet());
+    expect(source.disposed.length, source.disposed.toSet().length);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('progress restore failure falls back to the starting page', (
+    tester,
+  ) async {
+    final store = _ProgressGateStore(failRead: true);
+    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('صفحة 1 من 604'), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(find.text(AppStrings.readingProgressUnavailable), findsOneWidget);
+    store.releaseFirst();
+    await tester.pump();
+  });
+
   testWidgets('page tap exposes no ayah action', (tester) async {
     await tester.pumpWidget(
       _app(_Source(await _paintedFixture()), _Store(null)),
@@ -246,6 +358,28 @@ class _DelayedSource implements MushafPageSource {
       _first.complete(MushafPageData(bytes: bytes, aspectRatio: 0.7));
 }
 
+class _TrackedSource implements MushafPageSource {
+  _TrackedSource(this.bytes);
+
+  final Uint8List bytes;
+  final loaded = <int>[];
+  final disposed = <int>[];
+
+  @override
+  MushafContentAvailability get availability =>
+      MushafContentAvailability.available;
+
+  @override
+  Future<MushafPageData?> load(MushafPageNumber page) async {
+    loaded.add(page.value);
+    return MushafPageData(
+      bytes: bytes,
+      aspectRatio: 0.7,
+      onDispose: () => disposed.add(page.value),
+    );
+  }
+}
+
 class _Store implements ReadingProgressStore {
   _Store(this.value);
   int? value;
@@ -253,6 +387,31 @@ class _Store implements ReadingProgressStore {
   Future<int?> readLastPage() async => value;
   @override
   Future<void> writeLastPage(int page) async => value = page;
+}
+
+class _ProgressGateStore implements ReadingProgressStore {
+  _ProgressGateStore({this.failRead = false});
+
+  final bool failRead;
+  final Completer<void> _first = Completer<void>();
+  final started = <int>[];
+  int? value;
+
+  @override
+  Future<int?> readLastPage() async {
+    if (failRead) throw StateError('fixture read failure');
+    return value;
+  }
+
+  @override
+  Future<void> writeLastPage(int page) async {
+    started.add(page);
+    if (started.length == 1) await _first.future;
+    value = page;
+  }
+
+  void releaseFirst() => _first.complete();
+  void failFirst() => _first.completeError(StateError('fixture write failure'));
 }
 
 Future<Uint8List> _paintedFixture() async => task014FixtureImageBytes();
