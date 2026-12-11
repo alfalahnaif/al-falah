@@ -17,6 +17,10 @@ abstract final class AppStrings {
   static const notFoundMessage = 'تعذّر العثور على الصفحة المطلوبة.';
   static const returnHome = 'العودة إلى الرئيسية';
   static const contentUnavailable = 'المحتوى غير متاح حتى اكتمال اعتماده.';
+  static const previousPage = 'الصفحة السابقة';
+  static const nextPage = 'الصفحة التالية';
+  static const pageUnavailable = 'الصفحة غير متاحة';
+  static const pageLoadError = 'تعذّر تحميل الصفحة';
   static const bookmarksUnavailable = 'المحفوظات غير متاحة حالياً.';
   static const adhkarUnavailable = 'الأذكار غير متاحة حتى اكتمال اعتمادها.';
   static const settingsUnavailable = 'لا توجد إعدادات متاحة حالياً.';
