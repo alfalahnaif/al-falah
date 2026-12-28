@@ -231,23 +231,25 @@ void main() {
     expect(store.value, 3);
   });
 
-  testWidgets('disposing skips queued writes after an in-flight write', (
-    tester,
-  ) async {
-    final store = _ProgressGateStore();
-    await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    await tester.tap(find.byTooltip(AppStrings.nextPage));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('صفحة 2 من 604'), findsOneWidget);
-    await tester.pumpWidget(const SizedBox.shrink());
-    store.releaseFirst();
-    await tester.pump();
-    expect(store.started, [1]);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'disposing still saves the latest visit after an in-flight write',
+    (tester) async {
+      final store = _ProgressGateStore();
+      await tester.pumpWidget(_app(_Source(await _paintedFixture()), store));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byTooltip(AppStrings.nextPage));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('صفحة 2 من 604'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+      store.releaseFirst();
+      await tester.pump();
+      expect(store.started, [1, 2]);
+      expect(store.value, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('reader teardown releases its mounted image exactly once', (
     tester,

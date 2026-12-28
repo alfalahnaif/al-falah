@@ -34,6 +34,7 @@ class _MushafReaderState extends State<MushafReader> {
   bool _zoomed = false;
   bool _progressUnavailable = false;
   int _request = 0;
+  int _lastSuccessfulRequest = 0;
   Future<void> _lastProgressWrite = Future.value();
 
   @override
@@ -78,6 +79,7 @@ class _MushafReaderState extends State<MushafReader> {
         _image = image;
         _state = _PageState.ready;
       });
+      _lastSuccessfulRequest = request;
       _queueProgress(page, request);
       unawaited(_preload(page.previous));
       unawaited(_preload(page.next));
@@ -89,7 +91,7 @@ class _MushafReaderState extends State<MushafReader> {
 
   void _queueProgress(MushafPageNumber page, int request) {
     _lastProgressWrite = _lastProgressWrite.then((_) async {
-      if (!mounted || request != _request) return;
+      if (request != _lastSuccessfulRequest) return;
       try {
         await _progress.recordSuccessfulVisit(page);
         if (mounted && _progressUnavailable) {

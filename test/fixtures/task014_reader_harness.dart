@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:al_falah/features/quran/domain/mushaf_page.dart';
-import 'package:al_falah/features/quran/domain/reading_progress.dart';
+import 'package:al_falah/features/quran/data/file_reading_progress_store.dart';
 import 'package:al_falah/features/quran/presentation/mushaf_reader.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -20,7 +20,7 @@ void main() => runApp(
             'TASK014_START_PAGE',
             defaultValue: 1,
           ),
-          progressStore: _TemporaryProgress(),
+          progressStore: FileReadingProgressStore(),
         ),
       ),
     ),
@@ -43,11 +43,3 @@ class _SolidFixtureSource implements MushafPageSource {
 Uint8List task014FixtureImageBytes() => base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGMwTpv5HwAENAIyWy0K4AAAAABJRU5ErkJggg==',
 );
-
-class _TemporaryProgress implements ReadingProgressStore {
-  int? _last;
-  @override
-  Future<int?> readLastPage() async => _last;
-  @override
-  Future<void> writeLastPage(int page) async => _last = page;
-}
